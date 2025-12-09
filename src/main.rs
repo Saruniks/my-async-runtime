@@ -21,7 +21,7 @@ fn main() {
         TaskState::CodeBlocks0State(CodeBlocks0State {
             message: "Hello from Code Block 0".to_string(),
             ticks: 5,
-            interval_secs: 2,
+            interval_secs: 1,
         }),
     );
     runtime.spawn(
@@ -29,7 +29,7 @@ fn main() {
         TaskState::CodeBlocks1State(CodeBlocks1State {
             message: "Hello from Code Block 1".to_string(),
             ticks: 3,
-            interval_secs: 4,
+            interval_secs: 3,
         }),
     );
 
