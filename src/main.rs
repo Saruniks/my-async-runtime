@@ -1,71 +1,55 @@
-struct AsyncRuntime {
-    tasks: Vec<Task<TaskState>>,
-}
+use std::sync::{Arc, Mutex};
 
-enum TaskState {
+use crate::{future::MyFuture, runtime::AsyncRuntime, sleep::my_sleep, waker::MyWaker};
+
+mod waker;
+mod task;
+mod runtime;
+mod future;
+mod sleep;
+
+pub enum TaskState {
     CodeBlocks0State(CodeBlocks0State),
     CodeBlocks1State(CodeBlocks1State),
 }
 
-struct Task<T> {
-    state: T,
-    task_fn: fn(&mut TaskState) -> MyPoll,
-}
-
-enum MyPoll {
-   Pending,
-   Ready,
-}
-    
 fn main() {
     let mut runtime = AsyncRuntime::new();
 
-    runtime.schedule(code_block_0, TaskState::CodeBlocks0State(CodeBlocks0State { ticks: 5 }));
-    runtime.schedule(code_block_1, TaskState::CodeBlocks1State(CodeBlocks1State { ticks: 3 }));
+    runtime.spawn(
+        code_block_0,
+        TaskState::CodeBlocks0State(CodeBlocks0State {
+            message: "Hello from Code Block 0".to_string(),
+            ticks: 5,
+            interval_secs: 2,
+        }),
+    );
+    runtime.spawn(
+        code_block_1,
+        TaskState::CodeBlocks1State(CodeBlocks1State {
+            message: "Hello from Code Block 1".to_string(),
+            ticks: 3,
+            interval_secs: 4,
+        }),
+    );
 
     runtime.join_all();
-    println!("Hello, world!");
+    println!("Joined Successfully");
 }
 
-impl AsyncRuntime {
-    fn new() -> Self {
-        AsyncRuntime { tasks: Vec::new() }
-    }
-
-    fn schedule(&mut self, task: fn(&mut TaskState) -> MyPoll, state: TaskState) {
-        self.tasks.push(Task { task_fn: task, state });
-    }
-    
-    fn join_all(&mut self) {
-        loop {
-            if self.tasks.is_empty() {
-                break;
-            }
-            let mut completed_tasks_indices = Vec::new();
-            for (index, task) in self.tasks.iter_mut().enumerate() {
-                match (task.task_fn)(&mut task.state) {
-                    MyPoll::Ready => {
-                        completed_tasks_indices.push(index);
-                    },
-                    MyPoll::Pending => (),
-                }
-            }
-            for index in completed_tasks_indices.iter().rev() {
-                self.tasks.remove(*index);
-            }
-        }
-    }
-}
-
-struct CodeBlocks0State {
+pub struct CodeBlocks0State {
+    message: String,
+    interval_secs: u64,
     ticks: i32,
 }
 
-struct CodeBlocks1State {
+pub struct CodeBlocks1State {
+    message: String,
+    interval_secs: u64,
     ticks: i32,
 }
 
-fn code_block_0(code_blocks_state: &mut TaskState) -> MyPoll {
+fn code_block_0(code_blocks_state: &mut TaskState, waker: Arc<Mutex<MyWaker>>) -> MyFuture {
     let state = match code_blocks_state {
         TaskState::CodeBlocks0State(state) => state,
         _ => panic!("Invalid state for code_block_0"),
@@ -73,25 +57,28 @@ fn code_block_0(code_blocks_state: &mut TaskState) -> MyPoll {
     state.ticks -= 1;
 
     if state.ticks > 0 {
-        println!("Code Block 0 executing, ticks remaining: {}", state.ticks);
-        return MyPoll::Pending;
+        println!("{}, ticks remaining: {}", state.message, state.ticks);
+        my_sleep(state.interval_secs, waker.clone());
+        return MyFuture::Pending;
     } else {
         println!("Code Block 0 completed");
-        return MyPoll::Ready;
+        return MyFuture::Ready;
     }
 }
 
-fn code_block_1(code_blocks_state: &mut TaskState) -> MyPoll {
+fn code_block_1(code_blocks_state: &mut TaskState, waker: Arc<Mutex<MyWaker>>) -> MyFuture {
     let state = match code_blocks_state {
         TaskState::CodeBlocks1State(state) => state,
         _ => panic!("Invalid state for code_block_1"),
     };
     state.ticks -= 1;
+
     if state.ticks > 0 {
-        println!("Code Block 1 executing, ticks remaining: {}", state.ticks);
-        return MyPoll::Pending;
+        println!("{}, ticks remaining: {}", state.message, state.ticks);
+        my_sleep(state.interval_secs, waker.clone());
+        return MyFuture::Pending;
     } else {
         println!("Code Block 1 completed");
-        return MyPoll::Ready;
+        return MyFuture::Ready;
     }
 }
